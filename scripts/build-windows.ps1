@@ -61,12 +61,23 @@ Build 'leptonica' (Join-Path $Src 'leptonica') (@(
 $cml = Join-Path $Src 'tesseract\CMakeLists.txt'
 (Get-Content -Raw $cml).Replace(' -openmp:experimental', '') | Set-Content -NoNewline $cml
 
+# arm64: en MSVC CMAKE_SYSTEM_PROCESSOR es "ARM64" (mayúsculas) y CMakeLists.txt solo reconoce
+# "arm64|aarch64", así que no compila los archivos NEON. Pero simddetect.cpp ahora los usa con
+# __ARM_ARCH_ISA_A64 (que MSVC sí define) y el enlace falla con intSimdMatrixNEONDotProd y otros
+# 7 símbolos sin resolver. Se agrega ARM64 a la expresión y se define __ARM_NEON, que es lo que
+# miran dotproductneon/functionsneon/intsimdmatrixneon (si MSVC ya lo define, es solo un aviso).
+$neonOpt = @()
+if ($Arch -eq 'arm64') {
+  (Get-Content -Raw $cml).Replace('MATCHES "arm64|aarch64.*|AARCH64.*"', 'MATCHES "arm64|ARM64|aarch64.*|AARCH64.*"') | Set-Content -NoNewline $cml
+  $neonOpt = @("-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /GR /utf-8 /DTESSERACT_DISABLE_DEBUG_FONTS /D__ARM_NEON=1")
+}
+
 Build 'tesseract' (Join-Path $Src 'tesseract') (@(
   "-DLeptonica_DIR=$prefix\lib\cmake\leptonica",
   '-DSW_BUILD=OFF', '-DBUILD_TRAINING_TOOLS=OFF', '-DBUILD_TESTS=OFF',
   '-DDISABLE_ARCHIVE=ON', '-DDISABLE_CURL=ON', '-DDISABLE_TIFF=ON', '-DGRAPHICS_DISABLED=ON',
   '-DOPENMP_BUILD=OFF', '-DENABLE_NATIVE=OFF', '-DENABLE_LTO=OFF', '-DENABLE_CCACHE=OFF',
-  '-DENABLE_PRECOMPILED_HEADERS=OFF', '-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON') + $zopt + $popt) 'tesseract'
+  '-DENABLE_PRECOMPILED_HEADERS=OFF', '-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON') + $zopt + $popt + $neonOpt) 'tesseract'
 
 New-Item -ItemType Directory -Force $Out, "$Out\tessdata" | Out-Null
 Copy-Item "$prefix\bin\tesseract.exe" $Out
