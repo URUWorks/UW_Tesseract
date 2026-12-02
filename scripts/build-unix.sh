@@ -61,6 +61,14 @@ cmake -S "$SRC/leptonica" -B "$BUILD/leptonica" "${COMMON[@]}" -DSW_BUILD=OFF -D
 cmake --build "$BUILD/leptonica" -j"$J" && cmake --install "$BUILD/leptonica"
 
 # Tesseract
+# GCC 10 (manylinux2014 aarch64) no puede insertar vdotq_s32 en una función con
+# target("+dotprod"): "inlining failed ... target specific option mismatch" (arreglado en GCC 11).
+# Con target("arch=armv8.2-a+dotprod") sí compila y sigue usando SDOT solo si la CPU lo tiene
+# (Tesseract lo detecta en tiempo de ejecución).
+NEON_CPP="$SRC/tesseract/src/arch/intsimdmatrixneon.cpp"
+if [ "$OS" != Darwin ] && [ -f "$NEON_CPP" ] && grep -q '__GNUC__ >= 10' "$NEON_CPP"; then
+  sed -i '/__GNUC__ >= 10/,/endif/ s/target("+dotprod")/target("arch=armv8.2-a+dotprod")/' "$NEON_CPP"
+fi
 cmake -S "$SRC/tesseract" -B "$BUILD/tesseract" "${COMMON[@]}" \
   -DCMAKE_CXX_FLAGS="$CXXF" -DCMAKE_EXE_LINKER_FLAGS="$LDF" \
   -DLeptonica_DIR="$PREFIX/lib/cmake/leptonica" "${ZOPT[@]}" "${POPT[@]}" \
