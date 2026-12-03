@@ -68,7 +68,10 @@ $cml = Join-Path $Src 'tesseract\CMakeLists.txt'
 # miran dotproductneon/functionsneon/intsimdmatrixneon (si MSVC ya lo define, es solo un aviso).
 $neonOpt = @()
 if ($Arch -eq 'arm64') {
-  (Get-Content -Raw $cml).Replace('MATCHES "arm64|aarch64.*|AARCH64.*"', 'MATCHES "arm64|ARM64|aarch64.*|AARCH64.*"') | Set-Content -NoNewline $cml
+  # (con [IO.File] en lugar de Set-Content -NoNewline, que en esta forma falla con
+  #  "A parameter cannot be found that matches parameter name 'NoNewline'")
+  $t = [IO.File]::ReadAllText($cml)
+  [IO.File]::WriteAllText($cml, $t.Replace('MATCHES "arm64|aarch64.*|AARCH64.*"', 'MATCHES "arm64|ARM64|aarch64.*|AARCH64.*"'))
   $neonOpt = @("-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /GR /utf-8 /DTESSERACT_DISABLE_DEBUG_FONTS /D__ARM_NEON=1")
 
   # En MSVC los tipos NEON son todos __n128/__n64 y no tienen los operadores de GCC/Clang:
@@ -77,12 +80,13 @@ if ($Arch -eq 'arm64') {
   # - a + (b - a) * f con vectores no existe: se escribe con vaddq/vsubq/vmulq
   # - int8x8_t x = {127, ...} no inicializa los 8 bytes: se usa vdup_n_s8(127)
   $fn = Join-Path $Src 'tesseract\src\arch\functionsneon.cpp'
-  $t = Get-Content -Raw $fn
+  $t = [IO.File]::ReadAllText($fn)
   $t = $t -replace 'reinterpret_cast<uint32x4_t>\((vc[a-z]+q_f32\([^()]*\))\)', '$1'
   $t = $t.Replace('t0_vec + (t1_vec - t0_vec) * fraction', 'vaddq_f32(t0_vec, vmulq_f32(vsubq_f32(t1_vec, t0_vec), fraction))')
-  Set-Content -NoNewline $fn $t
+  [IO.File]::WriteAllText($fn, $t)
   $im = Join-Path $Src 'tesseract\src\arch\intsimdmatrixneon.cpp'
-  (Get-Content -Raw $im).Replace('int8x8_t bias_scale = {127, 127, 127, 127, 127, 127, 127, 127};', 'int8x8_t bias_scale = vdup_n_s8(127);') | Set-Content -NoNewline $im
+  $t = [IO.File]::ReadAllText($im)
+  [IO.File]::WriteAllText($im, $t.Replace('int8x8_t bias_scale = {127, 127, 127, 127, 127, 127, 127, 127};', 'int8x8_t bias_scale = vdup_n_s8(127);'))
 }
 
 Build 'tesseract' (Join-Path $Src 'tesseract') (@(
